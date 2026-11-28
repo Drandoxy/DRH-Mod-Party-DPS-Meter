@@ -242,6 +242,10 @@ class PartyDamage extends Sprite {
         var facade = context.core.facade;
         if (facade == null || facade.mainStateMachine == null ||
             facade.mainStateMachine.currentStateName != "RunState") return false;
+        // Hidden while the settings menu is open, also when another popup covers it.
+        var nav = facade.menuNavigationController;
+        if (nav != null && (nav.getTopUILayer() == "SETTINGS_MENU"
+            || (nav.layerDepth > 1 && nav.getAllCurrentLayers().indexOf("SETTINGS_MENU, ") >= 0))) return false;
         var floor = dungeonFloor();
         if (floor == null || floor.isDestroyed || floor == endingFloor ||
             Reflect.field(floor, "mRevealed") == false) return false;

@@ -2,12 +2,12 @@
   "id": "party_dps_meter",
   "name": "Party DPS Meter",
   "description": "Shows ranked party damage, percentage of total damage, and DPS.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "author": "Drandox",
   "api": "1.4.0",
   "entry": "Main",
   "uses": [
     "extends"
   ],
-  "drh": "18"
+  "drh": "18-19"
 }
