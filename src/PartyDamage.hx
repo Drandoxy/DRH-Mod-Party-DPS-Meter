@@ -38,6 +38,9 @@ class PartyDamage extends Sprite {
 	var controls:PanelControls;
 	var rows:Map<UInt, DamageRow> = new Map();
 	var heroRows:Map<UInt, DamageRow> = new Map();
+	// Summons and pets (vampire traps, garlic, turrets...) by object id -> the object that summoned them.
+	// Kept after they despawn, since their last hits can arrive later.
+	var owners:Map<UInt, UInt> = new Map();
 	var lastDraw = -1000;
 	var packetWarning = false;
 	var packet = new DcNetworkPacket();
@@ -70,6 +73,7 @@ class PartyDamage extends Sprite {
 			endingFloor = null;
 			controls.finish(null);
 			heroRows = new Map();
+			owners = new Map();
 		}));
 		subscriptions.push(context.onHeroSpawned(addHero));
 		subscriptions.push(context.onHeroDespawned(function(hero) {
@@ -127,6 +131,7 @@ class PartyDamage extends Sprite {
 	function resetRun():Void {
 		rows = new Map();
 		heroRows = new Map();
+		owners = new Map();
 		lastDraw = -1000;
 		dirty = true;
 	}
@@ -166,17 +171,30 @@ class PartyDamage extends Sprite {
 		if (hit.damage == 0 || hit.blocked != 0 || hit.attack == null) return;
 		var floor = actor.distributedDungeonFloor;
 		if (floor == null) return;
-		var source = floor.getActor(hit.attacker);
 		var target = floor.getActor(hit.attackee);
-		if (source == null || !Std.isOfType(target, NPCGameObject)) return;
-		if (target.team == source.team || target.team == DBGlobal.TEAM_ENVIRONMENT ||
-			target.team == DBGlobal.TEAM_3 || target.isProp) return;
-		var row = heroRows.get(hit.attacker);
-		if (row == null && source.isPet) {
-			var pet = Std.downcast(source, NPCGameObject);
-			if (pet != null) row = heroRows.get(pet.masterId);
+		if (!Std.isOfType(target, NPCGameObject)) return;
+		if (target.team == DBGlobal.TEAM_ENVIRONMENT || target.team == DBGlobal.TEAM_3 || target.isProp) return;
+		// The attacker may be a hero, or a pet or summon of one (possibly already gone): follow it to the hero.
+		var id:UInt = hit.attacker;
+		var row:DamageRow = null;
+		var source:ActorGameObject = null;
+		for (step in 0...4) {
+			row = heroRows.get(id);
+			if (row != null) break;
+			var npc = Std.downcast(floor.getActor(id), NPCGameObject);
+			var master:UInt = 0;
+			if (npc != null && npc.masterId != 0) {
+				master = npc.masterId;
+				owners.set(id, master);
+			} else if (owners.exists(id)) {
+				master = owners.get(id);
+			}
+			if (master == 0 || master == id) break;
+			id = master;
 		}
 		if (row == null) return;
+		source = floor.getActor(id);
+		if (source != null && target.team == source.team) return;
 		var attack:gameMasterDictionary.GMAttack = cast context.core.facade.gameMaster.attackById.itemFor(hit.attack.attackType);
 		if (attack == null || attack.DamageMod > 0) return;
 		addDamage(row, Math.abs(hit.damage), Lib.getTimer());

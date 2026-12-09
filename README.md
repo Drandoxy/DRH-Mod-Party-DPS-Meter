@@ -12,4 +12,4 @@ Drag the meter to move it or drag a bottom corner to resize it. The mod saves it
 
 ![Party damage and DPS](docs/images/damage-meter.png)
 
-Requires DRH 18 or 19 and Mod API 1.4.0 or a compatible later 1.x version. [GPLv3](LICENSE).
+Requires DRH 18 to 20 and Mod API 1.4.0 or a compatible later 1.x version. [GPLv3](LICENSE).
