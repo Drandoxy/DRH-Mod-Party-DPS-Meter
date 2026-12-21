@@ -52,6 +52,9 @@ class PartyDamage extends Sprite {
 	var combat:ModSubscription;
     var endingFloor:DistributedDungeonFloor;
     var nextVisibilityCheck = 0;
+	// Dungeon Replay Cinema tells the numbers of a replay, which this cannot count itself: jumps skip hits
+	var replayUntil = 0;
+	var replayListening:openfl.events.EventDispatcher;
     var waitingRenderers = ["mStartRenderer", "mKillSwitchRenderer", "mVictoryRenderer", "mDefeatRenderer"];
 
 	public function new(context:Context, placement:PanelPlacement) {
@@ -167,7 +170,36 @@ class PartyDamage extends Sprite {
 		}
 	}
 
+	/** A replay's numbers: "account:total:stretches;..." from the start of its run to the moment shown. */
+	function replayDamage(event:openfl.events.DataEvent):Void {
+		replayUntil = Lib.getTimer() + 1500;
+		var told = new Map<String, Array<String>>();
+		for (part in event.data.split(";")) {
+			var values = part.split(":");
+			if (values.length == 3) told.set(values[0], values);
+		}
+		for (key in rows.keys()) {
+			var row = rows.get(key);
+			var values = told.get(Std.string(key));
+			var total = values == null ? 0.0 : Std.parseFloat(values[1]);
+			var stretches = values == null ? 0 : Std.parseInt(values[2]);
+			if (row.total != total || row.activeWindows != stretches) {
+				row.total = total;
+				row.activeWindows = stretches;
+				dirty = true;
+			}
+		}
+	}
+
+	function listenToReplays():Void {
+		var facade = context.core.facade;
+		if (replayListening != null || facade == null || facade.eventManager == null) return;
+		replayListening = facade.eventManager;
+		replayListening.addEventListener("DUNGEON_REPLAY_CINEMA_DAMAGE", replayDamage);
+	}
+
 	function record(actor:ActorGameObject, hit:CombatResult):Void {
+		if (Lib.getTimer() < replayUntil) return;
 		if (hit.damage == 0 || hit.blocked != 0 || hit.attack == null) return;
 		var floor = actor.distributedDungeonFloor;
 		if (floor == null) return;
@@ -279,6 +311,7 @@ class PartyDamage extends Sprite {
 
 	function draw(event:Event):Void {
 		var now = Lib.getTimer();
+		listenToReplays();
         if (now >= nextVisibilityCheck) {
             nextVisibilityCheck = now + 80;
             var show = canShow();
@@ -363,6 +396,8 @@ class PartyDamage extends Sprite {
 		combat.cancel();
 		controls.destroy();
 		removeEventListener(Event.ENTER_FRAME, draw);
+		if (replayListening != null) replayListening.removeEventListener("DUNGEON_REPLAY_CINEMA_DAMAGE", replayDamage);
+		replayListening = null;
 		if (parent != null) parent.removeChild(this);
 	}
 }
