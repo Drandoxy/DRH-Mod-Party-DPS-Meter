@@ -52,6 +52,8 @@ class PartyDamage extends Sprite {
 	var combat:ModSubscription;
     var endingFloor:DistributedDungeonFloor;
     var nextVisibilityCheck = 0;
+    /** Hits count now: the floor is being played, also while the settings menu hides the panel. */
+    var counting = false;
 	// Dungeon Replay Cinema tells the numbers of a replay, which this cannot count itself: jumps skip hits
 	var replayUntil = 0;
 	var replayListening:openfl.events.EventDispatcher;
@@ -68,11 +70,13 @@ class PartyDamage extends Sprite {
 			if (floor.number == 1) resetRun();
 			for (hero in context.state.heroes) if (!heroRows.exists(hero.id)) addHero(hero);
 			visible = false;
+			counting = false;
 			nextVisibilityCheck = 0;
 			dirty = true;
 		}));
 		subscriptions.push(context.onFloorExit(function(_) {
 			visible = false;
+			counting = false;
 			endingFloor = null;
 			controls.finish(null);
 			heroRows = new Map();
@@ -90,10 +94,11 @@ class PartyDamage extends Sprite {
                 if (floor != null && object == floor.parentArea) {
                     endingFloor = floor;
                     visible = false;
+                    counting = false;
                     controls.finish(null);
                 }
             }
-            if (!visible) return;
+            if (!counting) return;
 			var kind = StringTools.endsWith(name, ".ReceiveCombatResult") ? 1
 				: StringTools.endsWith(name, ".ReceiveAttackChoreography") ? 2
 				: StringTools.endsWith(name, ".setStateAndAttackChoreography") ? 3 : 0;
@@ -288,14 +293,19 @@ class PartyDamage extends Sprite {
         return Std.downcast(objects.getReferenceFromId(floor.id), DistributedDungeonFloor);
     }
 
-    function canShow():Bool {
+    /** The settings menu is open, also when another popup covers it. */
+    function settingsOpen():Bool {
+        var facade = context.core.facade;
+        var nav = facade == null ? null : facade.menuNavigationController;
+        return nav != null && (nav.getTopUILayer() == "SETTINGS_MENU"
+            || (nav.layerDepth > 1 && nav.getAllCurrentLayers().indexOf("SETTINGS_MENU, ") >= 0));
+    }
+
+    /** The floor is being played: revealed, not in its countdown and not over. */
+    function canCount():Bool {
         var facade = context.core.facade;
         if (facade == null || facade.mainStateMachine == null ||
             facade.mainStateMachine.currentStateName != "RunState") return false;
-        // Hidden while the settings menu is open, also when another popup covers it.
-        var nav = facade.menuNavigationController;
-        if (nav != null && (nav.getTopUILayer() == "SETTINGS_MENU"
-            || (nav.layerDepth > 1 && nav.getAllCurrentLayers().indexOf("SETTINGS_MENU, ") >= 0))) return false;
         var floor = dungeonFloor();
         if (floor == null || floor.isDestroyed || floor == endingFloor ||
             Reflect.field(floor, "mRevealed") == false) return false;
@@ -314,7 +324,8 @@ class PartyDamage extends Sprite {
 		listenToReplays();
         if (now >= nextVisibilityCheck) {
             nextVisibilityCheck = now + 80;
-            var show = canShow();
+            counting = canCount();
+            var show = counting && !settingsOpen();
             if (visible != show) {
                 visible = show;
                 if (!visible) controls.finish(null);
